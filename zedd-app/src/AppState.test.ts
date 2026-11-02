@@ -392,4 +392,30 @@ describe('AppState', () => {
       assert.equal(name(state.getNextSlice({ start: d('2020-01-20 09:00'), end: 0 })), 'a')
     })
   })
+
+  describe('loadFromJsonString', () => {
+    const roundtrip = (state: AppState) => AppState.loadFromJsonString(state.toJsonString())
+
+    it('loads a current task without slices (#111)', () => {
+      const state = new AppState()
+      state.currentTask = state.getTaskForName('new task')
+      assert.equal(roundtrip(state).currentTask.name, 'new task')
+    })
+
+    it('uses the task instance of the slices for the current task', () => {
+      const state = new AppState()
+      const d = (s: string) => dateParse(s, dateFormatString, new Date())
+      state.addSlice(
+        new TimeSlice(d('2020-01-06 09:00'), d('2020-01-06 10:00'), state.getTaskForName('a')),
+      )
+      state.currentTask = state.getTaskForName('a')
+      const loaded = roundtrip(state)
+      assert.equal(loaded.currentTask, loaded.slices[0].task)
+    })
+
+    it('loads the undefined task as current task', () => {
+      const loaded = roundtrip(new AppState())
+      assert.equal(loaded.currentTask.name, loaded.getUndefinedTask().name)
+    })
+  })
 })
