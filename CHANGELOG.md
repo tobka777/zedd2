@@ -3,7 +3,7 @@
 - Fix: the explanation of the Edge profile in the settings is shown as text below the label instead of only on hover
 - Fix: the restore icon in the title bar was turned the wrong way; the maximize and restore icons are smaller
 - Fix: the export button showed the progress and check of the import instead of its own; it now shows a spinner while exporting and a check when the export succeeded
-- Fix: the saved state couldn't be loaded if the current task had no time booked yet (e.g. a new name entered while not timing); zedd then silently fell back to an older save (#111)
+- Fix: the saved state couldn't be loaded if the current task had no time booked and wasn't among the last 5 used tasks (e.g. a new name entered, then slices booked onto other tasks); zedd then silently fell back to an older save and overwrote the newer one (#111)
 
 ## [3.2.0] - 2026-11-19
 
