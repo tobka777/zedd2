@@ -3,6 +3,7 @@
 - Fix: the explanation of the Edge profile in the settings is shown as text below the label instead of only on hover
 - Fix: the restore icon in the title bar was turned the wrong way; the maximize and restore icons are smaller
 - Fix: the export button showed the progress and check of the import instead of its own; it now shows a spinner while exporting and a check when the export succeeded
+- Feature: Replicon export reopens already approved timesheets too, writes the time and submits them again; before, the export stopped with an error
 
 ## [3.2.0] - 2026-11-19
 
