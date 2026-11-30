@@ -60,8 +60,6 @@ async function makeContext({
   chromedriverExe,
 }: SeleniumOptions) {
   d('making context headless=' + headless)
-  // Note: don't chain addArguments() here - it returns the chromium base Options type
-  // and would drop the chrome.Options subtype (setChromeBinaryPath / setChromeService).
   const chromeOptions = new chrome.Options()
   chromeOptions.addArguments('--no-sandbox')
   if (downloadDir) {
@@ -74,7 +72,6 @@ async function makeContext({
     chromeOptions.setChromeBinaryPath(chromeExe)
   }
   if (headless) {
-    // Options.headless() was removed in selenium-webdriver 4; use the argument instead.
     chromeOptions.addArguments('--headless=new')
   }
   const driver = new WebDriverBuilder()
