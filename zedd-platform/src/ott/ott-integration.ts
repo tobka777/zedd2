@@ -65,8 +65,7 @@ export class OTTIntegration extends PlatformIntegration {
       let authorization: string | null = null
       try {
         authorization = await request.headerValue('authorization')
-      } catch {
-      }
+      } catch {}
 
       if (authorization) {
         this.authorizationHeader = authorization
@@ -99,7 +98,7 @@ export class OTTIntegration extends PlatformIntegration {
    * OTT currently holds.
    * */
   override async exportTasks(data: PlatformExportFormat, submitTimesheets: boolean): Promise<void> {
-    void submitTimesheets //no submit required.
+    void submitTimesheets
 
     const days = Object.keys(data)
     if (days.length === 0) return
@@ -593,7 +592,6 @@ export class OTTIntegration extends PlatformIntegration {
       trackingType: Number(te.trackingType),
       boardId: Number(te.boardId),
       engagementId: Number(te.engagementId),
-      // "Issue Id" ist die stickyNoteId (siehe OTT-Referenz-Payload).
       originalValues: {
         'Issue Name': te.issueName,
         'Issue Id': Number(te.stickyNoteId),

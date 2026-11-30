@@ -166,7 +166,6 @@ export const AppBody = observer(
         const diff = differenceInDays(end, start)
         console.log(isMonday(start), diff)
         if (isMonday(start) && 4 === diff) {
-          // showing mo-fri
           state.showing = omap(state.showing, (d) => addWeeks(d, dir))
         } else if (isSameDay(start, startOfMonth(start)) && isSameDay(end, endOfMonth(start))) {
           state.showing = { start: addMonths(start, dir), end: endOfMonth(addMonths(start, dir)) }

@@ -24,8 +24,7 @@ interface TitleBarProps {
   menuItems: { label: string; click: () => void }[]
   showContextMenu: () => void
 }
-// window buttons: a bit smaller than the default 24px; FilterNone is turned around so the full
-// square is in front at the bottom left, like the restore button of Windows
+
 const windowIconSize = { fontSize: 18 }
 const MaximizeIcon = () => <CropSquareIcon sx={windowIconSize} />
 const RestoreIcon = () => <FilterNoneIcon sx={{ ...windowIconSize, transform: 'rotate(180deg)' }} />

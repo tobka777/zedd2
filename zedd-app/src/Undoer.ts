@@ -89,7 +89,6 @@ export class Undoer {
   private pushUndoEntry(entry: any): void {
     this.undoStack.push(entry)
     if (this.undoStack.length <= this.maxStackSize) return
-    // drop the oldest entries, but don't split a group of entries which are undone together
     let dropCount = this.undoStack.length - this.maxStackSize
     while (
       dropCount < this.undoStack.length &&

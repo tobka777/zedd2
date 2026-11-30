@@ -147,8 +147,6 @@ export class PlatformState {
   ): Promise<void> {
     this.actionType = PlatformActionType.SubmitTimesheet
     console.log('exporting timesheets', platformExport)
-    // state is set once for the whole export, so "ALL" shows the spinner until the last platform
-    // is done and the check only after all of them succeeded
     this.clearPlatformState(false)
     try {
       const platforms =

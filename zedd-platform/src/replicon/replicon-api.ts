@@ -5,7 +5,6 @@ export class RepliconApi {
 
   private get servicesRoot(): string {
     const url = new URL(this.page.url())
-    // zedd only talks to Replicon's own hosts
     if (!url.hostname.endsWith('.replicon.com')) {
       throw new Error(`The browser doesn't show Replicon (but ${url.hostname}). Is the login done?`)
     }

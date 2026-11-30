@@ -13,7 +13,7 @@ export class RepliconIntegration extends PlatformIntegration {
   public constructor(platformLink: string, options: PlatformOptions) {
     super(platformLink, options)
   }
-  
+
   override async importTasks(notifyTasks?: (p: Task[]) => void): Promise<Task[]> {
     await this.init()
     const timesheetUri = this.watchTimesheetUri()

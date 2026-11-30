@@ -189,7 +189,6 @@ export class AppState {
           context.rootContext.await(
             getDefaultModelSchema(Task)!,
             taskName,
-            // pass createCallback, otherwise random errors from ref-counting
             // TODO: fix in serializr
             context.rootContext.createCallback((task) => {
               let result
