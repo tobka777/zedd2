@@ -63,13 +63,64 @@ export const AppGui = observer(
           components: {
             MuiTextField: {
               defaultProps: {
-                variant: 'standard',
+                variant: 'outlined',
+                size: 'small',
+              },
+            },
+            MuiButton: {
+              defaultProps: {
+                disableElevation: true,
+              },
+            },
+            MuiButtonGroup: {
+              defaultProps: {
+                disableElevation: true,
+              },
+            },
+            MuiPaper: {
+              defaultProps: {
+                elevation: 0,
+              },
+              styleOverrides: {
+                root: ({ theme }) => ({
+                  border: `1px solid ${theme.palette.divider}`,
+                }),
+              },
+            },
+            MuiAppBar: {
+              styleOverrides: {
+                root: {
+                  border: 'none',
+                },
+              },
+            },
+            MuiTableCell: {
+              styleOverrides: {
+                root: {
+                  fontVariantNumeric: 'tabular-nums',
+                },
               },
             },
           },
           spacing: 8,
+          shape: {
+            borderRadius: 8,
+          },
+          typography: {
+            fontFamily: '"Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif',
+            button: {
+              textTransform: 'none',
+              fontWeight: 600,
+            },
+          },
           palette: {
             mode: prefersDarkMode ? 'dark' : 'light',
+            primary: {
+              main: prefersDarkMode ? '#7B9CF0' : '#2F5BD3',
+            },
+            background: prefersDarkMode
+              ? { default: '#121314', paper: '#1A1B1D' }
+              : { default: '#F6F6F3', paper: '#FFFFFF' },
           },
         }),
       [prefersDarkMode],

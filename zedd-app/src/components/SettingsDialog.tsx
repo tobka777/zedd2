@@ -1,22 +1,21 @@
 import {
   Autocomplete,
+  Box,
   Button,
   CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
-  FormLabel,
-  Grid,
   InputAdornment,
-  Radio,
-  RadioGroup,
-  Switch,
+  Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Tooltip,
+  Typography,
 } from '@mui/material'
-import { useTheme } from '@mui/material/styles'
+import { CheckCircleOutlined, ErrorOutlined } from '@mui/icons-material'
 import * as React from 'react'
 import { useState } from 'react'
 import { observer } from 'mobx-react-lite'
@@ -29,6 +28,49 @@ import { countries, federalStates } from '../holidays'
 //   openExternal(e.currentTarget.href)
 //   e.preventDefault()
 // }
+
+const NUMBER_WIDTH = 160
+
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <Box component='section' sx={{ '&:not(:first-of-type)': { mt: 4 } }}>
+    <Typography variant='overline' color='text.secondary' component='h3' sx={{ mb: 1 }}>
+      {title}
+    </Typography>
+    <Stack spacing={2.5}>{children}</Stack>
+  </Box>
+)
+
+const Row = ({
+  label,
+  help,
+  children,
+}: {
+  label: string
+  help?: string
+  children: React.ReactNode
+}) => (
+  <Box
+    sx={{
+      display: 'grid',
+      gridTemplateColumns: { xs: '1fr', sm: '220px 1fr' },
+      columnGap: 3,
+      rowGap: 1,
+      alignItems: 'start',
+    }}
+  >
+    <Box sx={{ pt: 1 }}>
+      <Typography variant='body2' sx={{ fontWeight: 600 }}>
+        {label}
+      </Typography>
+      {help && (
+        <Typography variant='caption' color='text.secondary' component='p' sx={{ mt: 0.5 }}>
+          {help}
+        </Typography>
+      )}
+    </Box>
+    <Box sx={{ minWidth: 0 }}>{children}</Box>
+  </Box>
+)
 
 export const SettingsDialog = observer(
   ({
@@ -51,8 +93,6 @@ export const SettingsDialog = observer(
 
     const [textFieldOTTLink, setTextFieldOTTLink] = useState(settings.ottLink)
     const [textFieldRepliconLink, setTextFieldRepliconLink] = useState(settings.repliconLink)
-
-    const theme = useTheme()
 
     const checkCgJiraDebounced = useDebouncedCallback(
       () => {
@@ -87,43 +127,53 @@ export const SettingsDialog = observer(
       return dayHours < 0 ? 0 : dayHours > 12 ? 12 : dayHours
     }
 
+    const statusIcon = (status: { error?: any; ok?: true; checking?: true }) =>
+      status.checking ? (
+        <CircularProgress size={18} />
+      ) : status.ok ? (
+        <CheckCircleOutlined fontSize='small' color='success' />
+      ) : status.error ? (
+        <Tooltip title={'' + status.error}>
+          <ErrorOutlined fontSize='small' color='error' style={{ cursor: 'help' }} />
+        </Tooltip>
+      ) : null
+
     return (
       <Dialog
         open={true}
         onClose={(_) => done()}
-        aria-labelledby='form-dialog-title'
+        aria-labelledby='config-dialog-title'
         maxWidth='md'
         fullWidth
+        scroll='paper'
       >
         <DialogTitle id='config-dialog-title'>Settings</DialogTitle>
-        <DialogContent>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Hour Mask</FormLabel>
-              <div style={{ fontSize: 'small' }}>Regular worktimes. Used for sick/holidays.</div>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
-              {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d, di) => (
-                <TextField
-                  key={d}
-                  placeholder={d}
-                  size='small'
-                  style={{ width: '3em' }}
-                  type='number'
-                  value={settings.workmask[di]}
-                  onChange={(e) =>
-                    (settings.workmask[di] = +changeDayHours(parseInt(e.target.value)))
-                  }
-                />
-              ))}
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Weekly Working Time</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }} component={'label'}>
+        <DialogContent dividers>
+          <Section title='Working time'>
+            <Row
+              label='Hour mask'
+              help='Regular working hours per day. Used for sick days and holidays.'
+            >
+              <Stack direction='row' spacing={1}>
+                {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d, di) => (
+                  <TextField
+                    key={d}
+                    label={d}
+                    type='number'
+                    style={{ width: 64 }}
+                    value={settings.workmask[di]}
+                    onChange={(e) =>
+                      (settings.workmask[di] = +changeDayHours(parseInt(e.target.value)))
+                    }
+                    slotProps={{ htmlInput: { min: 0, max: 12, step: 1 } }}
+                  />
+                ))}
+              </Stack>
+            </Row>
+            <Row label='Weekly working time'>
               <TextField
                 type='number'
+                style={{ width: NUMBER_WIDTH }}
                 value={settings.workmask.reduce((total, day) => (total = total + day.valueOf()), 0)}
                 onChange={(e) => updateWorkmask(parseInt(e.target.value))}
                 slotProps={{
@@ -133,17 +183,14 @@ export const SettingsDialog = observer(
                   htmlInput: { min: 1, max: 168, step: 1 },
                 }}
               />
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Start Hour</FormLabel>
-              <div style={{ fontSize: 'small' }}>
-                First hour of the calendar by default, as well as start hour for holidays etc.
-              </div>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
+            </Row>
+            <Row
+              label='Start hour'
+              help='First hour shown in the calendar, and start hour for holidays etc.'
+            >
               <TextField
                 type='number'
+                style={{ width: NUMBER_WIDTH }}
                 value={settings.startHour}
                 onChange={(e) => (settings.startHour = +e.target.value)}
                 slotProps={{
@@ -153,17 +200,11 @@ export const SettingsDialog = observer(
                   htmlInput: { min: 1, max: 60, step: 1 },
                 }}
               />
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Min Idle Time</FormLabel>
-              <div style={{ fontSize: 'small' }}>
-                Minimum user idle time in minutes which counts as "user is away".
-              </div>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
+            </Row>
+            <Row label='Min idle time' help='Idle time after which you count as away.'>
               <TextField
                 type='number'
+                style={{ width: NUMBER_WIDTH }}
                 value={settings.minIdleTimeMin}
                 onChange={(e) => (settings.minIdleTimeMin = +e.target.value)}
                 slotProps={{
@@ -173,80 +214,74 @@ export const SettingsDialog = observer(
                   htmlInput: { min: 1, max: 60, step: 1 },
                 }}
               />
-            </Grid>
+            </Row>
+            <Row label='Time format'>
+              <ToggleButtonGroup
+                exclusive
+                size='small'
+                value={settings.timeFormat}
+                onChange={(_, v) => v && (settings.timeFormat = v)}
+              >
+                <ToggleButton value='bt'>BT</ToggleButton>
+                <ToggleButton value='hours'>Hours:Minutes</ToggleButton>
+              </ToggleButtonGroup>
+            </Row>
+            <Row label='Ersatz task'>
+              <TextField
+                fullWidth
+                value={settings.ersatzTask}
+                onChange={(e) => (settings.ersatzTask = e.target.value.trim())}
+              />
+            </Row>
+          </Section>
 
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Keep Always On Top</FormLabel>
-              <div style={{ fontSize: 'small' }}>
-                Will minimize to always-on-top after losing focus.
-              </div>
-            </Grid>
-            <Grid size={{ xs: 8 }} component={'label'}>
-              <RadioGroup
-                row
+          <Section title='Window'>
+            <Row
+              label='Keep always on top'
+              help='Shrinks to an always-on-top bar after losing focus.'
+            >
+              <ToggleButtonGroup
+                exclusive
+                size='small'
                 value={'' + settings.keepHovering}
-                onChange={(event) => {
-                  const v = event.target.value
+                onChange={(_, v: string | null) => {
+                  if (!v) return
                   settings.keepHovering = (
                     { false: false, true: true, vertical: 'vertical' } as const
-                  )[v]!
+                  )[v as 'false' | 'true' | 'vertical']
                 }}
               >
-                <FormControlLabel value='false' control={<Radio />} label='No' />
-                <FormControlLabel value='true' control={<Radio />} label='Horizontal' />
-                <FormControlLabel value='vertical' control={<Radio />} label='Vertical' />
-              </RadioGroup>
-              {/* <Checkbox
-                checked={settings.keepHovering}
-                onChange={(_, checked) => (settings.keepHovering = !!checked)}
-              /> */}
-            </Grid>
+                <ToggleButton value='false'>No</ToggleButton>
+                <ToggleButton value='true'>Horizontal</ToggleButton>
+                <ToggleButton value='vertical'>Vertical</ToggleButton>
+              </ToggleButtonGroup>
+            </Row>
+          </Section>
 
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Time Format</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }} component={'label'}>
-              BT
-              <Switch
-                checked={'hours' === settings.timeFormat}
-                onChange={(_, checked) => (settings.timeFormat = checked ? 'hours' : 'bt')}
-              />
-              Hours:Minutes
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>OTT URL</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
+          <Section title='Platforms'>
+            <Row label='OTT URL'>
               <TextField
-                style={{ width: '100%' }}
+                fullWidth
                 value={textFieldOTTLink}
                 onChange={(e) => {
                   setTextFieldOTTLink(e.target.value)
                   settings.ottLink = e.target.value.trim()
                 }}
               />
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Replicon URL</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
+            </Row>
+            <Row label='Replicon URL'>
               <TextField
-                style={{ width: '100%' }}
+                fullWidth
                 value={textFieldRepliconLink}
                 onChange={(e) => {
                   setTextFieldRepliconLink(e.target.value)
                   settings.repliconLink = e.target.value.trim()
                 }}
               />
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Default Replicon Activity</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
+            </Row>
+            <Row label='Default Replicon activity'>
               <Autocomplete
+                size='small'
                 options={platformState.taskActivities.map((a) => a.name)}
                 value={settings.repliconActivity}
                 isOptionEqualToValue={(option, value) => option === value}
@@ -254,60 +289,57 @@ export const SettingsDialog = observer(
                   settings.repliconActivity = newState || ''
                 }}
                 renderOption={(props, option) => <li {...props}>{option}</li>}
-                renderInput={(params) => (
-                  <TextField {...params} label='Choose activity for Replicon' />
-                )}
-              ></Autocomplete>
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Open Edge in</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }} component={'label'}>
-              Foreground
-              <Switch
-                checked={!!settings.chromeHeadless}
-                onChange={(_, checked) => (settings.chromeHeadless = !!checked)}
+                renderInput={(params) => <TextField {...params} placeholder='Choose activity' />}
               />
-              Background
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Edge profile</FormLabel>
-              <div style={{ fontSize: 'small' }}>
-                zedd uses its own Microsoft Edge profile, which keeps the Microsoft login between
-                imports/exports.
-              </div>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
-              <Button
-                disabled={!!edgeProfileReset.resetting}
-                onClick={async () => {
-                  setEdgeProfileReset({ resetting: true })
-                  try {
-                    await platformState.resetEdgeProfile()
-                    setEdgeProfileReset({ ok: true })
-                  } catch (error) {
-                    setEdgeProfileReset({ error })
-                  }
-                }}
+            </Row>
+            <Row label='Open Edge in'>
+              <ToggleButtonGroup
+                exclusive
+                size='small'
+                value={settings.chromeHeadless ? 'background' : 'foreground'}
+                onChange={(_, v) => v && (settings.chromeHeadless = 'background' === v)}
               >
-                Reset Edge profile
-              </Button>
-              {edgeProfileReset.error ? (
-                <span style={{ color: theme.palette.error.main }}>
-                  {'' + edgeProfileReset.error}
-                </span>
-              ) : edgeProfileReset.ok ? (
-                <span style={{ color: theme.palette.success.main }}>Profile deleted.</span>
-              ) : null}
-            </Grid>
+                <ToggleButton value='foreground'>Foreground</ToggleButton>
+                <ToggleButton value='background'>Background</ToggleButton>
+              </ToggleButtonGroup>
+            </Row>
+            <Row
+              label='Edge profile'
+              help='zedd uses its own Microsoft Edge profile, which keeps the Microsoft login between imports/exports.'
+            >
+              <Stack direction='row' spacing={2} sx={{ alignItems: 'center' }}>
+                <Button
+                  variant='outlined'
+                  disabled={!!edgeProfileReset.resetting}
+                  onClick={async () => {
+                    setEdgeProfileReset({ resetting: true })
+                    try {
+                      await platformState.resetEdgeProfile()
+                      setEdgeProfileReset({ ok: true })
+                    } catch (error) {
+                      setEdgeProfileReset({ error })
+                    }
+                  }}
+                >
+                  Reset Edge profile
+                </Button>
+                {edgeProfileReset.error ? (
+                  <Typography variant='body2' color='error'>
+                    {'' + edgeProfileReset.error}
+                  </Typography>
+                ) : edgeProfileReset.ok ? (
+                  <Typography variant='body2' color='success.main'>
+                    Profile deleted.
+                  </Typography>
+                ) : null}
+              </Stack>
+            </Row>
+          </Section>
 
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Location (for public holidays)</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
+          <Section title='Public holidays'>
+            <Row label='Country'>
               <Autocomplete
+                size='small'
                 options={countries}
                 value={settings.location}
                 isOptionEqualToValue={(option, value) => option.code === value.code}
@@ -324,102 +356,81 @@ export const SettingsDialog = observer(
                     <div>{option.label}</div>
                   </li>
                 )}
-                renderInput={(params) => <TextField {...params} label='Choose a country' />}
-              ></Autocomplete>
-            </Grid>
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Federal State</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
-              <Autocomplete
-                style={{
-                  display: settings.location && settings.location.code === 'DE' ? 'block' : 'none',
-                }}
-                options={federalStates}
-                value={settings.federalState}
-                isOptionEqualToValue={(option, value) => option.code === value.code}
-                onChange={(_, newState) => {
-                  settings.federalState = newState
-                }}
-                renderOption={(props, option) => (
-                  <li {...props}>
-                    <div>{option.label}</div>
-                  </li>
-                )}
-                renderInput={(params) => <TextField {...params} label='Choose your state' />}
-              ></Autocomplete>
-            </Grid>
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>Ersatz Task</FormLabel>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
-              <TextField
-                value={settings.ersatzTask}
-                onChange={(e) => (settings.ersatzTask = e.target.value.trim())}
+                renderInput={(params) => <TextField {...params} placeholder='Choose a country' />}
               />
-            </Grid>
+            </Row>
+            {settings.location && settings.location.code === 'DE' && (
+              <Row label='Federal state'>
+                <Autocomplete
+                  size='small'
+                  options={federalStates}
+                  value={settings.federalState}
+                  isOptionEqualToValue={(option, value) => option.code === value.code}
+                  onChange={(_, newState) => {
+                    settings.federalState = newState
+                  }}
+                  renderOption={(props, option) => (
+                    <li {...props}>
+                      <div>{option.label}</div>
+                    </li>
+                  )}
+                  renderInput={(params) => (
+                    <TextField {...params} placeholder='Choose your state' />
+                  )}
+                />
+              </Row>
+            )}
+          </Section>
 
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>PL JIRA</FormLabel>
-              <div style={{ fontSize: 'small' }}>
-                Leave blank if not relevant. If necessary, add required root certificates to the
-                windows root certificate store.
-              </div>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
+          <Section title='JIRA'>
+            <Row
+              label='PL JIRA'
+              help='Leave blank if not relevant. If necessary, add required root certificates to the Windows root certificate store.'
+            >
+              <Stack spacing={2}>
+                <TextField
+                  fullWidth
+                  label='URL'
+                  placeholder='http://...'
+                  slotProps={{
+                    input: {
+                      endAdornment: (
+                        <InputAdornment position='end'>secure/Dashboard.jspa</InputAdornment>
+                      ),
+                    },
+                  }}
+                  value={settings.cgJira.url}
+                  onChange={(e) => {
+                    settings.cgJira.url = e.target.value.trim()
+                    checkCgJiraDebounced()
+                  }}
+                />
+                <TextField
+                  fullWidth
+                  label='Personal access token'
+                  value={settings.cgJira.token}
+                  onChange={(e) => {
+                    settings.cgJira.token = e.target.value.trim()
+                    checkCgJiraDebounced()
+                  }}
+                  slotProps={{
+                    input: {
+                      endAdornment: (
+                        <InputAdornment position='end'>{statusIcon(cgJiraStatus)}</InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+              </Stack>
+            </Row>
+            <Row
+              label='JIRA 2'
+              help='Used for links when a task name contains a JIRA key from a project that is not in the JIRA above.'
+            >
               <TextField
+                fullWidth
                 label='URL'
                 placeholder='http://...'
-                style={{ width: '100%' }}
-                slotProps={{
-                  input: {
-                    endAdornment: (
-                      <InputAdornment position='end'>secure/Dashboard.jspa</InputAdornment>
-                    ),
-                  },
-                }}
-                value={settings.cgJira.url}
-                onChange={(e) => {
-                  settings.cgJira.url = e.target.value.trim()
-                  checkCgJiraDebounced()
-                }}
-              />
-            </Grid>
-
-            <Grid size={{ xs: 4 }}></Grid>
-            <Grid size={{ xs: 8 }}>
-              <TextField
-                label='Personal Access Token'
-                style={{ width: '95%' }}
-                value={settings.cgJira.token}
-                onChange={(e) => {
-                  settings.cgJira.token = e.target.value.trim()
-                  checkCgJiraDebounced()
-                }}
-              />
-              {cgJiraStatus.checking ? (
-                <CircularProgress size='0.8em' />
-              ) : cgJiraStatus.ok ? (
-                '✅'
-              ) : cgJiraStatus.error ? (
-                <Tooltip title={'' + cgJiraStatus.error}>
-                  <span style={{ cursor: 'help' }}>❌</span>
-                </Tooltip>
-              ) : null}
-            </Grid>
-
-            <Grid size={{ xs: 4 }}>
-              <FormLabel>JIRA 2</FormLabel>
-              <div style={{ fontSize: 'small' }}>
-                If task names contain JIRA keys which are not from projects in the above JIRA, this
-                URL will be used to generate links instead.
-              </div>
-            </Grid>
-            <Grid size={{ xs: 8 }}>
-              <TextField
-                label='URL'
-                placeholder='http://...'
-                style={{ width: '100%' }}
                 slotProps={{
                   input: {
                     endAdornment: (
@@ -430,11 +441,11 @@ export const SettingsDialog = observer(
                 value={settings.jira2.url}
                 onChange={(e) => (settings.jira2.url = e.target.value.trim())}
               />
-            </Grid>
-          </Grid>
+            </Row>
+          </Section>
         </DialogContent>
         <DialogActions>
-          <Button onClick={(_) => done()} color='primary'>
+          <Button variant='contained' onClick={(_) => done()}>
             Done
           </Button>
         </DialogActions>

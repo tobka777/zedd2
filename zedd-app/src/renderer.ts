@@ -18,6 +18,7 @@ import 'win-ca' // use windows root certificates
 import { AppState, format, formatInterval, TimeSlice } from './AppState'
 import { PlatformState } from './PlatformState'
 import { AppGui } from './components/AppGui'
+import '@fontsource-variable/inter'
 import './index.css'
 import { createRoot } from 'react-dom/client'
 import {

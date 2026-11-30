@@ -110,6 +110,7 @@
     "@eslint/js": "^9.39.5",
     "@fiahfy/icns-convert": "^0.0.12",
     "@fiahfy/ico-convert": "^0.0.12",
+    "@fontsource-variable/inter": "^5.3.0",
     "@mui/icons-material": "^9.2.0",
     "@mui/material": "^9.2.0",
     "@types/lodash": "^4.17.24",
