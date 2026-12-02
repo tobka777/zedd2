@@ -56,6 +56,7 @@ function timeEntryParameters(
   day: string,
   work: WorkEntry,
   extensionFieldValues: unknown[] = [],
+  billability?: TaskBillability,
 ): unknown {
   if (!work.projectUri) {
     throw new Error(
@@ -76,6 +77,18 @@ function timeEntryParameters(
       keyUri: 'urn:replicon:time-entry-metadata-key:activity',
       value: { uri: work.taskActivityUri },
     })
+  }
+  if (billability) {
+    customMetadata.push({
+      keyUri: 'urn:replicon:time-entry-metadata-key:is-billable',
+      value: { bool: billability.billable },
+    })
+    if (billability.rateUri) {
+      customMetadata.push({
+        keyUri: 'urn:replicon:time-entry-metadata-key:billing-rate',
+        value: { uri: billability.rateUri },
+      })
+    }
   }
   if (work.comment) {
     customMetadata.push({
@@ -219,7 +232,10 @@ interface TimeEntry {
   entryDate?: RepliconDate
   revisionGroupUri?: string
   extensionFieldValues?: ExtensionFieldValue[]
-  customMetadata?: { keyUri?: string; value?: { uri?: string; text?: string } | null }[]
+  customMetadata?: {
+    keyUri?: string
+    value?: { uri?: string; text?: string; bool?: boolean } | null
+  }[]
   interval?: { hours?: { hours?: number; minutes?: number } | null } | null
 }
 
@@ -241,14 +257,43 @@ const metadata = (entry: TimeEntry, key: string) =>
   entry.customMetadata?.find((m) => m.keyUri === 'urn:replicon:time-entry-metadata-key:' + key)
     ?.value
 
-const entryKey = (day: string, taskUri = '', minutes: number, comment = '', activityUri = '') =>
-  JSON.stringify([day, taskUri, minutes, comment, activityUri])
+interface TaskBillability {
+  billable: boolean
+  rateUri?: string
+}
+
+const BILLABLE_WITH_RATES = 'time-allocation-billable-billingrates-type:billable-with-billing-rates'
+const PROJECT_RATE = 'urn:replicon:project-specific-billing-rate'
+
+async function getTaskBillability(
+  api: RepliconApi,
+  timesheetUri: string,
+  projectUri: string,
+  taskUri: string,
+): Promise<TaskBillability> {
+  const allowed = await api.request(
+    'TimesheetService1.svc/GetAllowedBillableAndBillingRateCombinationsForTimeAllocation',
+    { page: 1, pageSize: 201, timesheetUri, projectUri, taskUri, textSearch: null },
+  )
+  const billable = JSON.stringify(allowed ?? null).includes(BILLABLE_WITH_RATES)
+  return { billable, rateUri: billable ? PROJECT_RATE : undefined }
+}
+
+const entryKey = (
+  day: string,
+  taskUri = '',
+  minutes: number,
+  comment = '',
+  activityUri = '',
+  billable = false,
+) => JSON.stringify([day, taskUri, minutes, comment, activityUri, billable])
 
 function isUnchanged(
   tenant: string,
   timesheet: Timesheet,
   oldEntries: TimeEntry[],
   data: PlatformExportFormat,
+  billabilityOf: (taskUri: string) => TaskBillability,
 ) {
   const oldKeys = oldEntries.map((e) =>
     entryKey(
@@ -257,6 +302,7 @@ function isUnchanged(
       (e.interval?.hours?.hours ?? NaN) * 60 + (e.interval?.hours?.minutes ?? 0),
       metadata(e, 'comments')?.text,
       metadata(e, 'activity')?.uri,
+      metadata(e, 'is-billable')?.bool === true,
     ),
   )
   const newKeys = timesheet.days.flatMap((day) =>
@@ -269,6 +315,7 @@ function isUnchanged(
           Math.round(w.hours * 60),
           w.comment || '',
           w.taskActivityUri,
+          billabilityOf(`urn:replicon-tenant:${tenant}:task:${w.taskIntId}`).billable,
         ),
       ),
   )
@@ -316,6 +363,30 @@ export async function exportViaApi(
   for (const day of Object.keys(data)) {
     data[day].forEach((work) => timeEntryParameters(tenant, userUri, day, work))
   }
+
+  const billabilityRequests = new Map<string, Promise<TaskBillability>>()
+  for (const day of Object.keys(data)) {
+    for (const work of data[day]) {
+      const taskUri = `urn:replicon-tenant:${tenant}:task:${work.taskIntId}`
+      billabilityRequests.set(
+        taskUri,
+        billabilityRequests.get(taskUri) ??
+          getTaskBillability(api, currentTimesheetUri, work.projectUri!, taskUri),
+      )
+    }
+  }
+  const billabilityByTask = new Map<string, TaskBillability>()
+  await Promise.all(
+    [...billabilityRequests.entries()].map(async ([taskUri, promise]) => {
+      billabilityByTask.set(taskUri, await promise)
+    }),
+  )
+  const billabilityOf = (taskUri: string): TaskBillability => {
+    const billability = billabilityByTask.get(taskUri)
+    if (!billability) throw new Error(`The billability of the task ${taskUri} is unknown.`)
+    return billability
+  }
+
   const daysWithWork = Object.keys(data).filter((day) => data[day].some((w) => w.hours > 0))
   const workLocations = daysWithWork.length
     ? await getWorkLocations(api, userUri, daysWithWork)
@@ -341,7 +412,7 @@ export async function exportViaApi(
   for (const timesheet of timesheets) {
     const entries = await getProjectTimeEntries(api, userUri, timesheet.days)
     oldEntries.set(timesheet, entries)
-    if (isUnchanged(tenant, timesheet, entries, data)) {
+    if (isUnchanged(tenant, timesheet, entries, data, billabilityOf)) {
       unchanged.add(timesheet)
     } else if (timesheet.statusUri && TIMESHEET_STATUS_APPROVED.test(timesheet.statusUri)) {
       throw new Error(
@@ -373,7 +444,14 @@ export async function exportViaApi(
         for (const work of data[day].filter((w) => w.hours > 0)) {
           const result = await api.request(
             'TimeEntryService3.svc/PutTimeEntry',
-            timeEntryParameters(tenant, userUri, day, work, workLocations.get(day)),
+            timeEntryParameters(
+              tenant,
+              userUri,
+              day,
+              work,
+              workLocations.get(day),
+              billabilityOf(`urn:replicon-tenant:${tenant}:task:${work.taskIntId}`),
+            ),
           )
           const uri = TIME_ENTRY_URI.exec(JSON.stringify(result))?.[0]
           if (uri) newEntries.push(uri)
