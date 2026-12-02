@@ -164,11 +164,16 @@ async function getTimesheetForDay(
   }
 }
 
+const ADJUSTMENT_COMMENT = 'Adjustment of hours'
+const COMMENT_REQUIRED = /comment is required/i
+const SERVER_ERROR = /\(HTTP 5\d\d\)/
+const SUBMIT_RETRY_DELAYS_MS = [2_000, 5_000, 10_000]
+
 async function reopen(api: RepliconApi, timesheet: Timesheet) {
   await api.request('TimesheetApprovalService1.svc/Reopen', {
     timesheetUri: timesheet.uri,
     unitOfWorkId: randomUUID(),
-    comments: 'Adjustment of hours',
+    comments: ADJUSTMENT_COMMENT,
   })
 }
 
@@ -230,7 +235,6 @@ async function getTimeEntries(api: RepliconApi, userUri: string, start: string, 
 interface TimeEntry {
   uri?: string
   entryDate?: RepliconDate
-  revisionGroupUri?: string
   extensionFieldValues?: ExtensionFieldValue[]
   customMetadata?: {
     keyUri?: string
@@ -325,30 +329,41 @@ function isUnchanged(
 const deleteTimeEntry = (api: RepliconApi, timeEntryUri: string) =>
   api.request('TimeEntryService3.svc/DeleteTimeEntry', { timeEntryUri })
 
-async function submit(api: RepliconApi, userUri: string, timesheet: Timesheet) {
+async function submit(api: RepliconApi, userUri: string, timesheet: Timesheet, resubmit = false) {
+  const comments = resubmit ? ADJUSTMENT_COMMENT : ''
   const days = [...timesheet.days].sort()
-  const entries = await getTimeEntries(
-    api,
-    userUri,
-    timesheet.start ?? days[0],
-    timesheet.end ?? days[days.length - 1],
-  )
-  const revisionGroups = new Set(entries.map((e) => e.revisionGroupUri).filter(Boolean))
-  for (const timeEntryRevisionGroupUri of revisionGroups) {
-    await api
-      .request('TimeEntryRevisionGroupApprovalService1.svc/Submit', {
-        timeEntryRevisionGroupUri,
-        unitOfWorkId: randomUUID(),
-        comments: '',
-      })
-      .catch((e) => console.warn('Could not submit revision group', e))
+  const submit2 = (comments: string) =>
+    api.request('TimesheetApprovalService1.svc/Submit2', {
+      timesheetUri: timesheet.uri,
+      unitOfWorkId: randomUUID(),
+      comments,
+    })
+  const submitWithComment = async () => {
+    try {
+      await submit2(comments)
+    } catch (e) {
+      if (comments || !COMMENT_REQUIRED.test(String(e))) throw e
+      await submit2(ADJUSTMENT_COMMENT)
+    }
   }
-  await api.request('TimesheetApprovalService1.svc/Submit2', {
-    timesheetUri: timesheet.uri,
-    unitOfWorkId: randomUUID(),
-    comments: '',
-    changeReason: '',
-  })
+  const isSubmitted = async () => {
+    const { statusUri } = await getTimesheetForDay(api, userUri, days[0])
+    return (
+      !!statusUri &&
+      (TIMESHEET_STATUS_WAITING.test(statusUri) || TIMESHEET_STATUS_APPROVED.test(statusUri))
+    )
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await submitWithComment()
+      return
+    } catch (e) {
+      if (attempt >= SUBMIT_RETRY_DELAYS_MS.length || !SERVER_ERROR.test(String(e))) throw e
+      console.warn('Submitting the timesheet ' + timesheet.uri + ' failed, retrying', e)
+      await new Promise((resolve) => setTimeout(resolve, SUBMIT_RETRY_DELAYS_MS[attempt]))
+      if (await isSubmitted().catch(() => false)) return
+    }
+  }
 }
 
 export async function exportViaApi(
@@ -457,7 +472,7 @@ export async function exportViaApi(
         await deleteTimeEntry(api, uri).catch((e2) => console.error('Could not undo ' + uri, e2))
       }
       if (submitted) {
-        await submit(api, userUri, timesheet).catch((e2) =>
+        await submit(api, userUri, timesheet, true).catch((e2) =>
           console.error('Could not submit the reopened timesheet ' + timesheet.uri + ' again', e2),
         )
       }
@@ -468,7 +483,7 @@ export async function exportViaApi(
       await deleteTimeEntry(api, entry.uri!)
     }
     if (submitNow || submitted) {
-      await submit(api, userUri, timesheet)
+      await submit(api, userUri, timesheet, submitted)
     }
   }
 }
