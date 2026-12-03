@@ -56,6 +56,7 @@ function timeEntryParameters(
   day: string,
   work: WorkEntry,
   extensionFieldValues: unknown[] = [],
+  billability?: TaskBillability,
 ): unknown {
   if (!work.projectUri) {
     throw new Error(
@@ -76,6 +77,18 @@ function timeEntryParameters(
       keyUri: 'urn:replicon:time-entry-metadata-key:activity',
       value: { uri: work.taskActivityUri },
     })
+  }
+  if (billability) {
+    customMetadata.push({
+      keyUri: 'urn:replicon:time-entry-metadata-key:is-billable',
+      value: { bool: billability.billable },
+    })
+    if (billability.rateUri) {
+      customMetadata.push({
+        keyUri: 'urn:replicon:time-entry-metadata-key:billing-rate',
+        value: { uri: billability.rateUri },
+      })
+    }
   }
   if (work.comment) {
     customMetadata.push({
@@ -151,11 +164,16 @@ async function getTimesheetForDay(
   }
 }
 
+const ADJUSTMENT_COMMENT = 'Adjustment of hours'
+const COMMENT_REQUIRED = /comment is required/i
+const SERVER_ERROR = /\(HTTP 5\d\d\)/
+const SUBMIT_RETRY_DELAYS_MS = [2_000, 5_000, 10_000]
+
 async function reopen(api: RepliconApi, timesheet: Timesheet) {
   await api.request('TimesheetApprovalService1.svc/Reopen', {
     timesheetUri: timesheet.uri,
     unitOfWorkId: randomUUID(),
-    comments: 'Reopened by zedd to export time',
+    comments: ADJUSTMENT_COMMENT,
   })
 }
 
@@ -217,9 +235,11 @@ async function getTimeEntries(api: RepliconApi, userUri: string, start: string, 
 interface TimeEntry {
   uri?: string
   entryDate?: RepliconDate
-  revisionGroupUri?: string
   extensionFieldValues?: ExtensionFieldValue[]
-  customMetadata?: { keyUri?: string; value?: { uri?: string; text?: string } | null }[]
+  customMetadata?: {
+    keyUri?: string
+    value?: { uri?: string; text?: string; bool?: boolean } | null
+  }[]
   interval?: { hours?: { hours?: number; minutes?: number } | null } | null
 }
 
@@ -241,14 +261,43 @@ const metadata = (entry: TimeEntry, key: string) =>
   entry.customMetadata?.find((m) => m.keyUri === 'urn:replicon:time-entry-metadata-key:' + key)
     ?.value
 
-const entryKey = (day: string, taskUri = '', minutes: number, comment = '', activityUri = '') =>
-  JSON.stringify([day, taskUri, minutes, comment, activityUri])
+interface TaskBillability {
+  billable: boolean
+  rateUri?: string
+}
+
+const BILLABLE_WITH_RATES = 'time-allocation-billable-billingrates-type:billable-with-billing-rates'
+const PROJECT_RATE = 'urn:replicon:project-specific-billing-rate'
+
+async function getTaskBillability(
+  api: RepliconApi,
+  timesheetUri: string,
+  projectUri: string,
+  taskUri: string,
+): Promise<TaskBillability> {
+  const allowed = await api.request(
+    'TimesheetService1.svc/GetAllowedBillableAndBillingRateCombinationsForTimeAllocation',
+    { page: 1, pageSize: 201, timesheetUri, projectUri, taskUri, textSearch: null },
+  )
+  const billable = JSON.stringify(allowed ?? null).includes(BILLABLE_WITH_RATES)
+  return { billable, rateUri: billable ? PROJECT_RATE : undefined }
+}
+
+const entryKey = (
+  day: string,
+  taskUri = '',
+  minutes: number,
+  comment = '',
+  activityUri = '',
+  billable = false,
+) => JSON.stringify([day, taskUri, minutes, comment, activityUri, billable])
 
 function isUnchanged(
   tenant: string,
   timesheet: Timesheet,
   oldEntries: TimeEntry[],
   data: PlatformExportFormat,
+  billabilityOf: (taskUri: string) => TaskBillability,
 ) {
   const oldKeys = oldEntries.map((e) =>
     entryKey(
@@ -257,6 +306,7 @@ function isUnchanged(
       (e.interval?.hours?.hours ?? NaN) * 60 + (e.interval?.hours?.minutes ?? 0),
       metadata(e, 'comments')?.text,
       metadata(e, 'activity')?.uri,
+      metadata(e, 'is-billable')?.bool === true,
     ),
   )
   const newKeys = timesheet.days.flatMap((day) =>
@@ -269,6 +319,7 @@ function isUnchanged(
           Math.round(w.hours * 60),
           w.comment || '',
           w.taskActivityUri,
+          billabilityOf(`urn:replicon-tenant:${tenant}:task:${w.taskIntId}`).billable,
         ),
       ),
   )
@@ -278,30 +329,41 @@ function isUnchanged(
 const deleteTimeEntry = (api: RepliconApi, timeEntryUri: string) =>
   api.request('TimeEntryService3.svc/DeleteTimeEntry', { timeEntryUri })
 
-async function submit(api: RepliconApi, userUri: string, timesheet: Timesheet) {
+async function submit(api: RepliconApi, userUri: string, timesheet: Timesheet, resubmit = false) {
+  const comments = resubmit ? ADJUSTMENT_COMMENT : ''
   const days = [...timesheet.days].sort()
-  const entries = await getTimeEntries(
-    api,
-    userUri,
-    timesheet.start ?? days[0],
-    timesheet.end ?? days[days.length - 1],
-  )
-  const revisionGroups = new Set(entries.map((e) => e.revisionGroupUri).filter(Boolean))
-  for (const timeEntryRevisionGroupUri of revisionGroups) {
-    await api
-      .request('TimeEntryRevisionGroupApprovalService1.svc/Submit', {
-        timeEntryRevisionGroupUri,
-        unitOfWorkId: randomUUID(),
-        comments: '',
-      })
-      .catch((e) => console.warn('Could not submit revision group', e))
+  const submit2 = (comments: string) =>
+    api.request('TimesheetApprovalService1.svc/Submit2', {
+      timesheetUri: timesheet.uri,
+      unitOfWorkId: randomUUID(),
+      comments,
+    })
+  const submitWithComment = async () => {
+    try {
+      await submit2(comments)
+    } catch (e) {
+      if (comments || !COMMENT_REQUIRED.test(String(e))) throw e
+      await submit2(ADJUSTMENT_COMMENT)
+    }
   }
-  await api.request('TimesheetApprovalService1.svc/Submit2', {
-    timesheetUri: timesheet.uri,
-    unitOfWorkId: randomUUID(),
-    comments: '',
-    changeReason: '',
-  })
+  const isSubmitted = async () => {
+    const { statusUri } = await getTimesheetForDay(api, userUri, days[0])
+    return (
+      !!statusUri &&
+      (TIMESHEET_STATUS_WAITING.test(statusUri) || TIMESHEET_STATUS_APPROVED.test(statusUri))
+    )
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await submitWithComment()
+      return
+    } catch (e) {
+      if (attempt >= SUBMIT_RETRY_DELAYS_MS.length || !SERVER_ERROR.test(String(e))) throw e
+      console.warn('Submitting the timesheet ' + timesheet.uri + ' failed, retrying', e)
+      await new Promise((resolve) => setTimeout(resolve, SUBMIT_RETRY_DELAYS_MS[attempt]))
+      if (await isSubmitted().catch(() => false)) return
+    }
+  }
 }
 
 export async function exportViaApi(
@@ -316,6 +378,30 @@ export async function exportViaApi(
   for (const day of Object.keys(data)) {
     data[day].forEach((work) => timeEntryParameters(tenant, userUri, day, work))
   }
+
+  const billabilityRequests = new Map<string, Promise<TaskBillability>>()
+  for (const day of Object.keys(data)) {
+    for (const work of data[day]) {
+      const taskUri = `urn:replicon-tenant:${tenant}:task:${work.taskIntId}`
+      billabilityRequests.set(
+        taskUri,
+        billabilityRequests.get(taskUri) ??
+          getTaskBillability(api, currentTimesheetUri, work.projectUri!, taskUri),
+      )
+    }
+  }
+  const billabilityByTask = new Map<string, TaskBillability>()
+  await Promise.all(
+    [...billabilityRequests.entries()].map(async ([taskUri, promise]) => {
+      billabilityByTask.set(taskUri, await promise)
+    }),
+  )
+  const billabilityOf = (taskUri: string): TaskBillability => {
+    const billability = billabilityByTask.get(taskUri)
+    if (!billability) throw new Error(`The billability of the task ${taskUri} is unknown.`)
+    return billability
+  }
+
   const daysWithWork = Object.keys(data).filter((day) => data[day].some((w) => w.hours > 0))
   const workLocations = daysWithWork.length
     ? await getWorkLocations(api, userUri, daysWithWork)
@@ -341,14 +427,8 @@ export async function exportViaApi(
   for (const timesheet of timesheets) {
     const entries = await getProjectTimeEntries(api, userUri, timesheet.days)
     oldEntries.set(timesheet, entries)
-    if (isUnchanged(tenant, timesheet, entries, data)) {
+    if (isUnchanged(tenant, timesheet, entries, data, billabilityOf)) {
       unchanged.add(timesheet)
-    } else if (timesheet.statusUri && TIMESHEET_STATUS_APPROVED.test(timesheet.statusUri)) {
-      throw new Error(
-        `The Replicon timesheet of ${timesheet.start ?? timesheet.days[0]} is already approved ` +
-          "and has other time than zedd. Approved timesheets can't be changed; please export " +
-          'without its days.',
-      )
     }
   }
 
@@ -358,14 +438,15 @@ export async function exportViaApi(
     const approved = !!timesheet.statusUri && TIMESHEET_STATUS_APPROVED.test(timesheet.statusUri)
     const waiting = !!timesheet.statusUri && TIMESHEET_STATUS_WAITING.test(timesheet.statusUri)
     const periodOver = !timesheet.end || timesheet.end <= lastDay || timesheet.end < today
-    const submitNow = submitTimesheets && periodOver && !approved && !waiting
+    const submitted = approved || waiting
+    const submitNow = submitTimesheets && periodOver && !submitted
 
     if (unchanged.has(timesheet)) {
       if (submitNow) await submit(api, userUri, timesheet)
       continue
     }
 
-    if (waiting) await reopen(api, timesheet)
+    if (submitted) await reopen(api, timesheet)
 
     const newEntries: string[] = []
     try {
@@ -373,7 +454,14 @@ export async function exportViaApi(
         for (const work of data[day].filter((w) => w.hours > 0)) {
           const result = await api.request(
             'TimeEntryService3.svc/PutTimeEntry',
-            timeEntryParameters(tenant, userUri, day, work, workLocations.get(day)),
+            timeEntryParameters(
+              tenant,
+              userUri,
+              day,
+              work,
+              workLocations.get(day),
+              billabilityOf(`urn:replicon-tenant:${tenant}:task:${work.taskIntId}`),
+            ),
           )
           const uri = TIME_ENTRY_URI.exec(JSON.stringify(result))?.[0]
           if (uri) newEntries.push(uri)
@@ -383,14 +471,19 @@ export async function exportViaApi(
       for (const uri of newEntries) {
         await deleteTimeEntry(api, uri).catch((e2) => console.error('Could not undo ' + uri, e2))
       }
+      if (submitted) {
+        await submit(api, userUri, timesheet, true).catch((e2) =>
+          console.error('Could not submit the reopened timesheet ' + timesheet.uri + ' again', e2),
+        )
+      }
       throw e
     }
 
     for (const entry of oldEntries.get(timesheet)!) {
       await deleteTimeEntry(api, entry.uri!)
     }
-    if (submitNow || waiting) {
-      await submit(api, userUri, timesheet)
+    if (submitNow || submitted) {
+      await submit(api, userUri, timesheet, submitted)
     }
   }
 }

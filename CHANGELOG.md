@@ -4,6 +4,13 @@
 - Fix: the restore icon in the title bar was turned the wrong way; the maximize and restore icons are smaller
 - Fix: the export button showed the progress and check of the import instead of its own; it now shows a spinner while exporting and a check when the export succeeded
 
+## [3.2.1] - 2026-12-02
+
+- Fix: Replicon export via the API created non-billable entries. zedd now queries Replicon per task whether it is billable (as the Replicon UI does) and sends is-billable and the project's billing rate accordingly. Exporting an already exported week again corrects its entries.
+- Feature: Replicon export reopens already approved timesheets too, writes the time and submits them again; before, the export stopped with an error
+- Fix: Replicon export submitted the rows of a timesheet separately, which locked them: they couldn't be changed or deleted in Replicon anymore ("You cannot open a time entry revision group"). Only the timesheet is submitted now, like in the Replicon UI.
+- Fix: Replicon export retries submitting a timesheet when Replicon fails with a server error or asks for a comment
+
 ## [3.2.0] - 2026-11-19
 
 - Feature: Replicon export via the Replicon API instead of UI automation: creates, updates and skips entries, deletes stale entries in the exported range, takes over the work location and writes comments
