@@ -3,6 +3,9 @@
 - Fix: the explanation of the Edge profile in the settings is shown as text below the label instead of only on hover
 - Fix: the restore icon in the title bar was turned the wrong way; the maximize and restore icons are smaller
 - Fix: the export button showed the progress and check of the import instead of its own; it now shows a spinner while exporting and a check when the export succeeded
+- Feature: fresher look: Inter font, buttons without capitals and shadows, outlined text fields, rounder corners, flat cards with a thin border, calmer background colors and aligned numbers in tables
+- Feature: the calendar uses neutral colors instead of a different color per weekday and follows the dark mode; the title bar shows the task color more subtly
+- Feature: the settings are grouped into sections with the same layout for every row, toggle buttons instead of switches and radio buttons, and the federal state only shows for Germany
 
 ## [3.2.1] - 2026-12-02
 

@@ -1,6 +1,4 @@
 import { useTheme } from '@mui/material/styles'
-import { red, grey } from '@mui/material/colors'
-import * as chroma from 'chroma.ts'
 import {
   addDays,
   addHours,
@@ -410,19 +408,11 @@ const CalendarBase = <T extends Interval>({
 
   const theme = useTheme()
 
-  const weekColorScale = chroma
-    .scale((t) => chroma.hsl(t * 360, 0.75, 'dark' === theme.palette.mode ? 0.1 : 0.97))
-    .out(undefined)
-
-  const weekBorderColors = weekColorScale
-    .colors(7, 'color')
-    .map((c) => c.darker('dark' === theme.palette.mode ? -1 : 1).css())
-
   const getDayColor = (day: Date): string => {
     if (holidays.some((d) => isSameDay(d, day)) || isSaturday(day) || isSunday(day)) {
-      return red[50]
+      return theme.palette.action.hover
     }
-    return grey[50]
+    return theme.palette.background.paper
   }
 
   return (
@@ -440,7 +430,8 @@ const CalendarBase = <T extends Interval>({
             key={'header-week-' + startOfISOWeekStr}
             style={{
               width: percent(daysByCalendarWeeks[startOfISOWeekStr].length / days.length),
-              backgroundColor: 'dark' === theme.palette.mode ? '#111111' : '#eeeeee',
+              backgroundColor: theme.palette.background.default,
+              fontWeight: 600,
               padding: '2px 8px',
               // borderTopLeftRadius: includesStartOfWeek ? '8px 100%' : '0',
               // borderTopRightRadius: includesEndOfWeek ? '8px 100%' : '0',
@@ -459,7 +450,9 @@ const CalendarBase = <T extends Interval>({
             width: percent(1 / days.length),
             backgroundColor: getDayColor(d),
             textAlign: 'center',
-            color: grey[800],
+            color: theme.palette.text.primary,
+            fontWeight: 500,
+            padding: '4px 0',
           }}
         >
           {format(d, 'E, do MMM')}
@@ -496,9 +489,10 @@ const CalendarBase = <T extends Interval>({
                   height: minutesToScreen(60),
                   boxSizing: 'border-box',
                   backgroundColor: getDayColor(d),
-                  borderTop: `1px solid ${weekBorderColors[getDay(d)]}`,
+                  borderTop: `1px solid ${theme.palette.divider}`,
                   fontSize: 'smaller',
-                  color: weekBorderColors[getDay(d)],
+                  color: theme.palette.text.disabled,
+                  paddingLeft: 4,
                 }}
               >
                 {('' + x).padStart(2, '0')}

@@ -75,10 +75,12 @@ export const TitleBar = observer(({ state, menuItems, showContextMenu }: TitleBa
         alignItems: 'center',
         backgroundColor: state.currentTask
           .getColor()
-          .set('hsl.s', 0.9)
-          .set('hsl.l', 'dark' === theme.palette.mode ? 0.2 : 0.8)
+          .set('hsl.s', 0.45)
+          .set('hsl.l', 'dark' === theme.palette.mode ? 0.18 : 0.9)
           .css(),
+        color: theme.palette.text.primary,
       }}
+      elevation={0}
       position='static'
       onContextMenu={showContextMenu}
     >
