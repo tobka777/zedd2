@@ -6,6 +6,8 @@ import {
   FilterNone as FilterNoneIcon,
   Menu as MenuIcon,
   PlayArrow as PlayArrowIcon,
+  PushPin as PinnedIcon,
+  PushPinOutlined as UnpinnedIcon,
   Remove as ToHoverIcon,
   Stop as StopIcon,
 } from '@mui/icons-material'
@@ -185,6 +187,33 @@ export const TitleBar = observer(({ state, menuItems, showContextMenu }: TitleBa
       >
         {state.currentTask.name}
       </div>
+      {!state.hoverMode && (
+        <Tooltip
+          title={
+            state.config.pinned
+              ? 'Pinned: the window stays open. Click to shrink it to the always-on-top bar ' +
+                'after losing focus again.'
+              : "Pin the window, so it doesn't shrink to the always-on-top bar after losing focus."
+          }
+        >
+          <Button
+            aria-pressed={state.config.pinned}
+            onClick={() => {
+              state.config.togglePinned()
+              state.config
+                .saveToFile()
+                .catch((e) => console.error('Could not save the settings', e))
+            }}
+            style={{ color: 'inherit', borderRadius: 0, ['WebkitAppRegion' as any]: 'no-drag' }}
+          >
+            {state.config.pinned ? (
+              <PinnedIcon sx={windowIconSize} />
+            ) : (
+              <UnpinnedIcon sx={windowIconSize} />
+            )}
+          </Button>
+        </Tooltip>
+      )}
       {!state.hoverMode && (
         <Button
           onClick={() => getCurrentWindow().minimize()}
