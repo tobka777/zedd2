@@ -104,6 +104,29 @@ export class ZeddSettings {
   @serializable
   public keepHovering: boolean | 'vertical' = false
 
+  /**
+   * The keepHovering mode to go back to when the window is unpinned with the pin button.
+   */
+  @observable
+  @serializable
+  public keepHoveringWhenUnpinned: true | 'vertical' = true
+
+  /**
+   * Pinned, the window doesn't shrink to the always-on-top bar (keepHovering = false).
+   */
+  public get pinned(): boolean {
+    return !this.keepHovering
+  }
+
+  public togglePinned(): void {
+    if (this.keepHovering) {
+      this.keepHoveringWhenUnpinned = this.keepHovering
+      this.keepHovering = false
+    } else {
+      this.keepHovering = this.keepHoveringWhenUnpinned
+    }
+  }
+
   @serializable(
     custom(
       (x) => x,

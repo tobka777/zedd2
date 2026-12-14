@@ -1,5 +1,6 @@
 ## [Unreleased]
 
+- Feature: pin button in the title bar: pinned, the window stays open instead of shrinking to the always-on-top bar after losing focus, e.g. during an export; unpinned, it goes back to the horizontal or vertical bar from the settings (#156)
 - Fix: the explanation of the Edge profile in the settings is shown as text below the label instead of only on hover
 - Fix: the restore icon in the title bar was turned the wrong way; the maximize and restore icons are smaller
 - Fix: the export button showed the progress and check of the import instead of its own; it now shows a spinner while exporting and a check when the export succeeded
